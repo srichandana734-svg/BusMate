@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>BusMate</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #0f172a;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .app {
+            width: 320px;
+            background: #1e293b;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0px 0px 20px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+
+        .status {
+            background: #22c55e;
+            padding: 8px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        .card {
+            background: #334155;
+            padding: 15px;
+            border-radius: 15px;
+            margin-top: 10px;
+        }
+
+        .warning {
+            color: #f87171;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <h2>🚌 BusMate</h2>
+    <div class="status">● Live Tracking</div>
+
+    <div class="card">
+        <p id="location">Detecting location...</p>
+    </div>
+
+    <div class="card">
+        <p id="result">Starting system...</p>
+    </div>
+</div>
+
+<script>
+let lat, lon;
+
+// AUTO START
+window.onload = function() {
+    speak("Welcome to BusMate. Detecting your location.");
+    getLocation();
+};
+
+// GET LOCATION
+function getLocation() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(position => {
+            lat = position.coords.latitude;
+            lon = position.coords.longitude;
+
+            document.getElementById("location").innerText =
+                "📍 Lat: " + lat.toFixed(4) + " | Lon: " + lon.toFixed(4);
+
+            speak("Location detected. Please say your bus number.");
+            startVoice();
+        }, () => {
+            speak("Unable to detect location.");
+        });
+    }
+}
+
+// VOICE INPUT
+function startVoice() {
+    let recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    recognition.lang = "en-US";
+
+    recognition.start();
+
+    recognition.onresult = function(event) {
+        let spokenText = event.results[0][0].transcript;
+
+        // Supports 277D
+        let bus = spokenText.toUpperCase().replace(/\s/g, "");
+
+        if (!bus) {
+            speak("Please say the bus number again.");
+            startVoice();
+            return;
+        }
+
+        fetchData(bus);
+    };
+
+    recognition.onerror = function() {
+        speak("Voice error. Trying again.");
+        startVoice();
+    };
+}
+
+// FETCH SIMULATION
+function fetchData(bus) {
+    document.getElementById("result").innerText = "Fetching live bus data...";
+    speak("Fetching live bus data");
+
+    setTimeout(() => {
+        generateResult(bus);
+    }, 2000);
+}
+
+// MAIN LOGIC
+function generateResult(bus) {
+
+    // ROUTES WITH DIRECTION
+    let routes = {
+        "277": {route: "Dilshuknagar to Ibrahimpatnam", direction: "forward"},
+        "277D": {route: "Ibrahimpatnam to Dilshuknagar", direction: "reverse"},
+        "10": {route: "City Center Loop", direction: "forward"},
+        "20": {route: "Main Bus Stand Route", direction: "forward"}
+    };
+
+    // USER DIRECTION (SIMULATED)
+    let userDirection = "forward";
+
+    let routeData = routes[bus];
+
+    let warning = "";
+    if (routeData && routeData.direction !== userDirection) {
+        warning = "⚠ Wrong direction bus!";
+    }
+
+    let routeInfo = routeData ? routeData.route : "Route not available";
+
+    // STOPS (Railway removed)
+    let stops = [
+        {name: "Main Bus Stop", lat: 17.385, lon: 78.486},
+        {name: "City Center Stop", lat: 17.390, lon: 78.480}
+    ];
+
+    let nearest = stops[0];
+    let minDist = getDistance(lat, lon, nearest.lat, nearest.lon);
+
+    for (let i = 1; i < stops.length; i++) {
+        let dist = getDistance(lat, lon, stops[i].lat, stops[i].lon);
+        if (dist < minDist) {
+            minDist = dist;
+            nearest = stops[i];
+        }
+    }
+
+    let time = Math.floor(Math.random() * 10) + 1;
+    let statuses = ["Arriving Soon", "On the Way", "Delayed"];
+    let status = statuses[Math.floor(Math.random() * statuses.length)];
+
+    let message = "🚌 Bus " + bus + " - " + status + "\n\n" +
+                  "🛣 Route: " + routeInfo + "\n" +
+                  (warning ? warning + "\n\n" : "") +
+                  "📍 Stop: " + nearest.name + "\n" +
+                  "🚶 Walk " + Math.floor(minDist) + " meters\n" +
+                  "⏱ Arrival: " + time + " minutes";
+
+    document.getElementById("result").innerText = message;
+
+    speak("Bus " + bus + " is " + status + ". It will arrive in " + time + " minutes.");
+
+    if (warning) {
+        speak("Warning. This bus is going in the opposite direction.");
+    }
+
+    // LIVE UPDATE
+    setInterval(() => {
+        let newTime = Math.floor(Math.random() * 10) + 1;
+        document.getElementById("result").innerText =
+            "🔄 Updating...\nBus " + bus + " arriving in " + newTime + " minutes";
+    }, 5000);
+}
+
+// DISTANCE
+function getDistance(lat1, lon1, lat2, lon2) {
+    let R = 6371;
+    let dLat = (lat2 - lat1) * Math.PI / 180;
+    let dLon = (lon2 - lon1) * Math.PI / 180;
+
+    let a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) *
+            Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+
+    let c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c * 1000;
+}
+
+// VOICE OUTPUT
+function speak(text) {
+    let speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-US";
+    window.speechSynthesis.speak(speech);
+}
+</script>
+
+</body>
+</html>
