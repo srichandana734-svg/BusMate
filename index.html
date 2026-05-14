@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>BusMate</title>
+    <title>BusMate Voice Assistant</title>
+
     <style>
+
         body {
-            font-family: Arial;
+            margin: 0;
             background: #0f172a;
             color: white;
+            font-family: Arial;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -14,19 +17,20 @@
         }
 
         .app {
-            width: 320px;
+            width: 350px;
             background: #1e293b;
-            border-radius: 20px;
             padding: 20px;
-            box-shadow: 0px 0px 20px rgba(0,0,0,0.5);
+            border-radius: 20px;
             text-align: center;
+            box-shadow: 0px 0px 20px rgba(0,0,0,0.5);
         }
 
         .status {
             background: #22c55e;
-            padding: 8px;
+            padding: 10px;
             border-radius: 10px;
-            margin-bottom: 10px;
+            margin-bottom: 15px;
+            font-weight: bold;
         }
 
         .card {
@@ -34,183 +38,582 @@
             padding: 15px;
             border-radius: 15px;
             margin-top: 10px;
+            white-space: pre-line;
         }
 
-        .warning {
-            color: #f87171;
-            font-weight: bold;
-        }
     </style>
 </head>
+
 <body>
 
 <div class="app">
+
     <h2>🚌 BusMate</h2>
-    <div class="status">● Live Tracking</div>
 
-    <div class="card">
-        <p id="location">Detecting location...</p>
+    <div class="status">
+        ● Voice Assisted Smart Tracking
     </div>
 
     <div class="card">
-        <p id="result">Starting system...</p>
+        <p id="location">Waiting for location permission...</p>
     </div>
+
+    <div class="card">
+        <p id="result">System initializing...</p>
+    </div>
+
 </div>
 
 <script>
-let lat, lon;
+
+let userLat, userLon;
+
 
 // AUTO START
-window.onload = function() {
-    speak("Welcome to BusMate. Detecting your location.");
-    getLocation();
+window.onload = function () {
+
+    startSystem();
 };
 
-// GET LOCATION
+
+// START SYSTEM
+function startSystem() {
+
+    speak(
+
+        "Welcome to BusMate. " +
+
+        "This application is designed for visually impaired users. " +
+
+        "A location permission popup may appear on your screen. " +
+
+        "The allow button is usually located at the bottom right or top right area of your screen depending on your device. " +
+
+        "Please tap allow to continue."
+
+    );
+
+    // GIVE USER TIME
+    setTimeout(() => {
+
+        getLocation();
+
+    }, 12000);
+}
+
+
+// LOCATION ACCESS
 function getLocation() {
+
     if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(position => {
-            lat = position.coords.latitude;
-            lon = position.coords.longitude;
 
-            document.getElementById("location").innerText =
-                "📍 Lat: " + lat.toFixed(4) + " | Lon: " + lon.toFixed(4);
+        navigator.geolocation.getCurrentPosition(
 
-            speak("Location detected. Please say your bus number.");
-            startVoice();
-        }, () => {
-            speak("Unable to detect location.");
-        });
+            function(position) {
+
+                userLat = position.coords.latitude;
+                userLon = position.coords.longitude;
+
+                document.getElementById("location").innerText =
+
+                    "📍 Latitude: " +
+                    userLat.toFixed(4) +
+
+                    "\nLongitude: " +
+                    userLon.toFixed(4);
+
+                getPlaceName(userLat, userLon);
+
+            },
+
+            function(error) {
+
+                speak(
+
+                    "Location permission denied. " +
+
+                    "Please refresh the application and press allow."
+
+                );
+
+                document.getElementById("location").innerText =
+                    "❌ Permission denied";
+            }
+
+        );
+
+    } else {
+
+        speak(
+
+            "Geolocation is not supported on this browser."
+
+        );
     }
 }
+
+
+// GET LOCATION NAME
+function getPlaceName(lat, lon) {
+
+    fetch(
+
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`
+
+    )
+
+    .then(response => response.json())
+
+    .then(data => {
+
+        let place =
+
+            data.address.city ||
+            data.address.town ||
+            data.address.village ||
+            data.address.state ||
+            "Unknown Area";
+
+        document.getElementById("location").innerText +=
+
+            "\n📌 Location: " + place;
+
+        speak(
+
+            "You are currently in " + place + "."
+
+        );
+
+        // START VOICE AFTER DELAY
+        setTimeout(() => {
+
+            startVoice();
+
+        }, 3000);
+
+    })
+
+    .catch(() => {
+
+        startVoice();
+
+    });
+}
+
+
+// IMPROVED SPEAK FUNCTION
+function speak(text, callback = null) {
+
+    // STOP PREVIOUS SPEECH
+    window.speechSynthesis.cancel();
+
+    let speech =
+        new SpeechSynthesisUtterance(text);
+
+    speech.lang = "en-US";
+
+    speech.rate = 0.9;
+
+    // CALLBACK AFTER SPEECH
+    speech.onend = function() {
+
+        if (callback) {
+
+            callback();
+        }
+    };
+
+    window.speechSynthesis.speak(speech);
+}
+
 
 // VOICE INPUT
 function startVoice() {
-    let recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-    recognition.lang = "en-US";
 
-    recognition.start();
+    document.getElementById("result").innerText =
+        "🎤 Preparing microphone...";
 
-    recognition.onresult = function(event) {
-        let spokenText = event.results[0][0].transcript;
+    speak(
 
-        // Supports 277D
-        let bus = spokenText.toUpperCase().replace(/\s/g, "");
+        "Please say your bus number clearly after the beep.",
 
-        if (!bus) {
-            speak("Please say the bus number again.");
-            startVoice();
-            return;
+        function () {
+
+            setTimeout(() => {
+
+                let SpeechRecognition =
+                    window.SpeechRecognition ||
+                    window.webkitSpeechRecognition;
+
+                if (!SpeechRecognition) {
+
+                    speak(
+                        "Voice recognition is not supported in this browser."
+                    );
+
+                    return;
+                }
+
+                let recognition =
+                    new SpeechRecognition();
+
+                recognition.lang = "en-US";
+
+                recognition.continuous = true;
+
+                recognition.interimResults = false;
+
+                recognition.maxAlternatives = 10;
+
+                recognition.start();
+
+                document.getElementById("result").innerText =
+                    "🎤 Listening... Speak now.";
+
+                let speechDetected = false;
+
+                // USER SPEAKS
+                recognition.onresult = function(event) {
+
+                    speechDetected = true;
+
+                    let spokenText =
+                        event.results[0][0].transcript;
+
+                    console.log("Detected:", spokenText);
+
+                    let bus = spokenText
+                        .toUpperCase()
+                        .replace(/\s/g, "");
+
+                    // WORDS TO NUMBERS
+                    const wordsToNumbers = {
+                        ZERO: "0",
+                        ONE: "1",
+                        TWO: "2",
+                        THREE: "3",
+                        FOUR: "4",
+                        FIVE: "5",
+                        SIX: "6",
+                        SEVEN: "7",
+                        EIGHT: "8",
+                        NINE: "9"
+                    };
+
+                    for (let word in wordsToNumbers) {
+
+                        bus = bus.replaceAll(
+                            word,
+                            wordsToNumbers[word]
+                        );
+                    }
+
+                    // REMOVE SYMBOLS
+                    bus = bus.replace(/[^A-Z0-9]/g, "");
+
+                    // VALIDATION
+                    if (bus.length === 0) {
+
+                        speak(
+                            "Bus number not detected. Please try again."
+                        );
+
+                        setTimeout(() => {
+
+                            startVoice();
+
+                        }, 2000);
+
+                        return;
+                    }
+
+                    document.getElementById("result").innerText =
+
+                        "✅ Bus Detected: " + bus;
+
+                    speak(
+
+                        "Bus number " +
+                        bus +
+                        " detected successfully."
+
+                    );
+
+                    // FETCH DATA
+                    setTimeout(() => {
+
+                        fetchBusData(bus);
+
+                    }, 2000);
+                };
+
+                // ERROR
+                recognition.onerror = function(event) {
+
+                    console.log(event.error);
+
+                    document.getElementById("result").innerText =
+
+                        "⚠ Microphone issue detected";
+
+                    speak(
+                        "Microphone issue occurred. Please try again."
+                    );
+                };
+
+                // NO SPEECH
+                recognition.onend = function() {
+
+                    if (!speechDetected) {
+
+                        document.getElementById("result").innerText =
+
+                            "⚠ No speech detected";
+
+                        speak(
+
+                            "I could not hear your bus number. Please speak louder and try again."
+
+                        );
+
+                        setTimeout(() => {
+
+                            startVoice();
+
+                        }, 2500);
+                    }
+                };
+
+            }, 1000);
         }
-
-        fetchData(bus);
-    };
-
-    recognition.onerror = function() {
-        speak("Voice error. Trying again.");
-        startVoice();
-    };
+    );
 }
 
-// FETCH SIMULATION
-function fetchData(bus) {
-    document.getElementById("result").innerText = "Fetching live bus data...";
-    speak("Fetching live bus data");
+
+// FETCH BUS DATA
+function fetchBusData(bus) {
+
+    document.getElementById("result").innerText =
+        "Fetching details for Bus " + bus;
+
+    speak(
+        "Fetching live details for bus " + bus
+    );
 
     setTimeout(() => {
-        generateResult(bus);
+
+        generateBusInfo(bus);
+
     }, 2000);
 }
 
+
 // MAIN LOGIC
-function generateResult(bus) {
+function generateBusInfo(bus) {
 
-    // ROUTES WITH DIRECTION
-    let routes = {
-        "277": {route: "Dilshuknagar to Ibrahimpatnam", direction: "forward"},
-        "277D": {route: "Ibrahimpatnam to Dilshuknagar", direction: "reverse"},
-        "10": {route: "City Center Loop", direction: "forward"},
-        "20": {route: "Main Bus Stand Route", direction: "forward"}
-    };
+    let routeInfo =
+        "Dynamic Smart Route";
 
-    // USER DIRECTION (SIMULATED)
-    let userDirection = "forward";
-
-    let routeData = routes[bus];
-
-    let warning = "";
-    if (routeData && routeData.direction !== userDirection) {
-        warning = "⚠ Wrong direction bus!";
-    }
-
-    let routeInfo = routeData ? routeData.route : "Route not available";
-
-    // STOPS (Railway removed)
+    // BUS STOPS
     let stops = [
-        {name: "Main Bus Stop", lat: 17.385, lon: 78.486},
-        {name: "City Center Stop", lat: 17.390, lon: 78.480}
+
+        {
+            name: "Main Bus Stop",
+            lat: 17.385,
+            lon: 78.486
+        },
+
+        {
+            name: "City Center Stop",
+            lat: 17.390,
+            lon: 78.480
+        },
+
+        {
+            name: "Market Stop",
+            lat: 17.395,
+            lon: 78.492
+        }
+
     ];
 
+    // FIND NEAREST STOP
     let nearest = stops[0];
-    let minDist = getDistance(lat, lon, nearest.lat, nearest.lon);
+
+    let minDist =
+        getDistance(
+            userLat,
+            userLon,
+            nearest.lat,
+            nearest.lon
+        );
 
     for (let i = 1; i < stops.length; i++) {
-        let dist = getDistance(lat, lon, stops[i].lat, stops[i].lon);
+
+        let dist =
+            getDistance(
+                userLat,
+                userLon,
+                stops[i].lat,
+                stops[i].lon
+            );
+
         if (dist < minDist) {
+
             minDist = dist;
+
             nearest = stops[i];
         }
     }
 
-    let time = Math.floor(Math.random() * 10) + 1;
-    let statuses = ["Arriving Soon", "On the Way", "Delayed"];
-    let status = statuses[Math.floor(Math.random() * statuses.length)];
+    // STATUS
+    let statuses = [
+        "Arriving Soon",
+        "On the Way",
+        "Delayed"
+    ];
 
-    let message = "🚌 Bus " + bus + " - " + status + "\n\n" +
-                  "🛣 Route: " + routeInfo + "\n" +
-                  (warning ? warning + "\n\n" : "") +
-                  "📍 Stop: " + nearest.name + "\n" +
-                  "🚶 Walk " + Math.floor(minDist) + " meters\n" +
-                  "⏱ Arrival: " + time + " minutes";
+    let status =
+        statuses[
+            Math.floor(Math.random() * statuses.length)
+        ];
 
-    document.getElementById("result").innerText = message;
+    // ARRIVAL TIME
+    let time =
+        Math.floor(Math.random() * 10) + 1;
 
-    speak("Bus " + bus + " is " + status + ". It will arrive in " + time + " minutes.");
+    // DIRECTION
+    let direction =
+        getDirection(
+            userLat,
+            userLon,
+            nearest.lat,
+            nearest.lon
+        );
 
-    if (warning) {
-        speak("Warning. This bus is going in the opposite direction.");
-    }
+    // RESULT MESSAGE
+    let message =
+
+        "🚌 Bus Number: " + bus +
+
+        "\n\n📌 Status: " + status +
+
+        "\n\n🛣 Route: " + routeInfo +
+
+        "\n\n📍 Nearest Stop: " + nearest.name +
+
+        "\n\n🚶 Distance: " +
+        Math.floor(minDist) +
+        " meters" +
+
+        "\n\n🧭 Direction: Move " + direction +
+
+        "\n\n⏱ Arrival Time: " +
+        time +
+        " minutes";
+
+    document.getElementById("result").innerText =
+        message;
+
+    // SPEAK RESULT
+    speak(
+
+        "Bus " + bus +
+
+        " is currently " + status +
+
+        ". The nearest stop is " +
+
+        nearest.name +
+
+        ". Walk " +
+
+        Math.floor(minDist) +
+
+        " meters towards " +
+
+        direction +
+
+        ". Estimated arrival time is " +
+
+        time +
+
+        " minutes."
+
+    );
 
     // LIVE UPDATE
     setInterval(() => {
-        let newTime = Math.floor(Math.random() * 10) + 1;
+
+        let newTime =
+            Math.floor(Math.random() * 10) + 1;
+
         document.getElementById("result").innerText =
-            "🔄 Updating...\nBus " + bus + " arriving in " + newTime + " minutes";
+
+            "🔄 Live Update\n\n" +
+
+            "Bus " + bus +
+
+            " arriving in " +
+
+            newTime +
+
+            " minutes.";
+
     }, 5000);
 }
 
-// DISTANCE
+
+// DISTANCE FUNCTION
 function getDistance(lat1, lon1, lat2, lon2) {
+
     let R = 6371;
-    let dLat = (lat2 - lat1) * Math.PI / 180;
-    let dLon = (lon2 - lon1) * Math.PI / 180;
 
-    let a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-            Math.cos(lat1 * Math.PI / 180) *
-            Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon/2) * Math.sin(dLon/2);
+    let dLat =
+        (lat2 - lat1) *
+        Math.PI / 180;
 
-    let c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    let dLon =
+        (lon2 - lon1) *
+        Math.PI / 180;
+
+    let a =
+
+        Math.sin(dLat / 2) *
+        Math.sin(dLat / 2) +
+
+        Math.cos(lat1 * Math.PI / 180) *
+
+        Math.cos(lat2 * Math.PI / 180) *
+
+        Math.sin(dLon / 2) *
+
+        Math.sin(dLon / 2);
+
+    let c =
+        2 * Math.atan2(
+            Math.sqrt(a),
+            Math.sqrt(1 - a)
+        );
+
     return R * c * 1000;
 }
 
-// VOICE OUTPUT
-function speak(text) {
-    let speech = new SpeechSynthesisUtterance(text);
-    speech.lang = "en-US";
-    window.speechSynthesis.speak(speech);
+
+// DIRECTION FUNCTION
+function getDirection(lat1, lon1, lat2, lon2) {
+
+    let vertical =
+        lat2 > lat1 ? "North" : "South";
+
+    let horizontal =
+        lon2 > lon1 ? "East" : "West";
+
+    return vertical + "-" + horizontal;
 }
+
 </script>
 
 </body>
 </html>
+    
